@@ -1,0 +1,86 @@
+"""
+FastAPI сервис для парсинга xlsx-отчётов из 1С.
+Принимает файл → возвращает структурированный JSON.
+"""
+import os
+import sys
+from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Form
+from fastapi.responses import JSONResponse
+
+from .parsers import parse_xlsx, PARSERS
+
+app = FastAPI(
+    title="1C Reports Parser",
+    description="Парсер xlsx-отчётов из 1С (дефицит, дебиторка, отгрузки, приход ДС)",
+    version="1.0.0",
+)
+
+API_KEY = os.environ.get("API_KEY", "")
+
+
+@app.on_event("startup")
+async def log_startup():
+    """Явный лог при старте — видно в Railway/Render runtime logs."""
+    print(
+        f"[startup] 1C Parser ready. "
+        f"PORT={os.environ.get('PORT', '8080')} "
+        f"API_KEY={'set' if API_KEY else 'EMPTY (no auth)'} "
+        f"supported={list(PARSERS.keys())}",
+        flush=True,
+    )
+    sys.stdout.flush()
+
+
+def _check_auth(x_api_key: str | None):
+    if API_KEY and x_api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid API key")
+
+
+@app.get("/")
+def root():
+    return {
+        "status": "ok",
+        "supported_reports": list(PARSERS.keys()),
+        "endpoints": ["/parse", "/health"],
+    }
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/parse")
+async def parse(
+    file: UploadFile = File(...),
+    report_type: str | None = Form(None),
+    x_api_key: str | None = Header(None),
+):
+    """
+    Парсит xlsx-отчёт.
+
+    Form fields:
+      - file: .xlsx файл (required)
+      - report_type: подсказка типа: deficit | debt_aging | sales_dynamics | cash_inflow (optional)
+
+    Header:
+      - X-API-Key: ключ доступа (если задан на сервере в env API_KEY)
+    """
+    _check_auth(x_api_key)
+
+    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(400, "Нужен .xlsx файл")
+
+    content = await file.read()
+    if len(content) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Файл больше 20 МБ")
+
+    try:
+        result = parse_xlsx(content, hint=report_type)
+    except Exception as e:
+        raise HTTPException(500, f"Ошибка парсинга: {e}")
+
+    if result.get("error"):
+        raise HTTPException(422, result["error"])
+
+    return JSONResponse(content=result)

@@ -1,0 +1,37 @@
+# 1C Reports Parser
+
+Микросервис для парсинга xlsx-отчётов из 1С.
+
+## Деплой на Render
+
+1. Залей все файлы из корня архива в корень нового GitHub-репо
+2. [render.com](https://render.com) → подключи GitHub → New → Web Service → выбери репо
+3. Render увидит `render.yaml` и всё подставит автоматически
+4. Environment → добавь `API_KEY` со случайным длинным значением
+5. Create Web Service → подожди ~3 минуты
+6. Проверь `curl https://your-url.onrender.com/health`
+
+**Free tier засыпает после 15 минут** — cold start 30-40 сек. В n8n таймаут HTTP Request ставь 120 сек.
+
+## API
+
+- `POST /parse` (form-data: `file`, опц. `report_type`) — парсинг отчёта
+- `GET /health` — healthcheck
+
+Header: `X-API-Key: <ключ>` (если задан env `API_KEY`).
+
+## Локальный запуск
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8080
+```
+
+## Поддерживаемые типы
+
+| Тип | Маркер автоопределения |
+|---|---|
+| `deficit` | «Причина отмены: Дефицит» |
+| `debt_aging` | «Задолженность клиентов по срокам» |
+| `sales_dynamics` | «Динамика продаж» + «Сегмент номенклатуры» |
+| `cash_inflow` | «Движение денежных средств» |

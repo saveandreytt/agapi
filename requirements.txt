@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: 1c-parser
+    runtime: python
+    region: frankfurt
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --log-level info
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: API_KEY
+        sync: false  # задашь вручную в веб-интерфейсе Render
